@@ -1,0 +1,83 @@
+# 社内ポータル VPS 版（srv1508169 の /opt/portal で動かす。vps-app/ の中身を直置き）
+# - ホスト側にポートを出さない。外からは cloudflared（Tunnel portal-vps）→ web だけ。
+# - コンテナ名・ネットワーク・ボリュームは portal- で始め、同居するほかのアプリと重ねない。
+# - DB は持たない。委任の鍵（delegate.json）とアイコンのキャッシュは volume portal-data（api の /data）。
+# - 秘密は .env（権限 600、git に入れない）。見本は .env.example。
+name: portal
+
+services:
+  api:
+    build:
+      context: ./api
+    image: portal-app:${APP_IMAGE_TAG:-latest}
+    container_name: portal-api
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+      GOOGLE_OAUTH_CLIENT_ID: ${GOOGLE_OAUTH_CLIENT_ID}
+      GOOGLE_OAUTH_CLIENT_SECRET: ${GOOGLE_OAUTH_CLIENT_SECRET}
+      SESSION_SECRET: ${SESSION_SECRET}
+      SESSION_MAX_AGE_DAYS: ${SESSION_MAX_AGE_DAYS:-90}
+      ALLOWED_DOMAIN: ${ALLOWED_DOMAIN}
+      BOOTSTRAP_ADMINS: ${BOOTSTRAP_ADMINS}
+      DELEGATE_EMAIL: ${DELEGATE_EMAIL}
+      PORTAL_SHEET_ID: ${PORTAL_SHEET_ID}
+      DATA_DIR: /data
+      FRAME_ANCESTORS: ${FRAME_ANCESTORS}
+      TZ: Asia/Tokyo
+      # uvicorn が X-Forwarded-* を信じる相手（web コンテナの固定 IP だけ）
+      FORWARDED_ALLOW_IPS: ${PORTAL_WEB_IP:-10.100.0.10}
+    volumes:
+      - portal-data:/data
+    networks: [portal-net]
+
+  web:
+    image: nginx:1.27-alpine
+    container_name: portal-web
+    restart: unless-stopped
+    environment:
+      # nginx.conf は雛形（/etc/nginx/templates）。起動時に ${FRAME_ANCESTORS} だけを差し込む（nginx の $変数 は触らない）
+      FRAME_ANCESTORS: ${FRAME_ANCESTORS}
+      NGINX_ENVSUBST_FILTER: ^FRAME_ANCESTORS$$
+    volumes:
+      - ./web/nginx.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./web/static:/usr/share/nginx/html/static:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    networks:
+      portal-net:
+        # api が X-Forwarded-For を信じるのはこの IP だけ（FORWARDED_ALLOW_IPS）
+        ipv4_address: ${PORTAL_WEB_IP:-10.100.0.10}
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.7
+    container_name: portal-tunnel
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
+    depends_on:
+      web:
+        condition: service_healthy
+    networks: [portal-net]
+
+volumes:
+  portal-data:
+    name: portal-data
+
+networks:
+  portal-net:
+    name: portal-net
+    driver: bridge
+    # web の IP を固定するため、サブネットを決める（実装仕様 3 章の値。ほかのアプリと移行中のアプリが使う帯と重ねない）。
+    # 既にあるネットワークには反映されないので、変えたときは docker compose down → up で作り直す。
+    ipam:
+      config:
+        - subnet: ${PORTAL_NET_SUBNET:-10.100.0.0/24}
