@@ -25,6 +25,7 @@ services:
       PORTAL_SHEET_ID: ${PORTAL_SHEET_ID}
       DATA_DIR: /data
       FRAME_ANCESTORS: ${FRAME_ANCESTORS}
+      ICON_FOLDER_IDS: ${ICON_FOLDER_IDS:-}
       TZ: Asia/Tokyo
       # uvicorn が X-Forwarded-* を信じる相手（web コンテナの固定 IP だけ）
       FORWARDED_ALLOW_IPS: ${PORTAL_WEB_IP:-10.100.0.10}

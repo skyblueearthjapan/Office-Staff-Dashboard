@@ -43,6 +43,12 @@ const OPEN_MODE = {
  * Webアプリ入口
  */
 function doGet(e) {
+  // 転送モード（Cutover.gs）。スクリプトプロパティ CUTOVER_URL が空なら、今までと同じ動き
+  const cutoverUrl = getCutoverUrl_();
+  if (cutoverUrl) {
+    return renderCutoverPage_(cutoverUrl);
+  }
+
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
 

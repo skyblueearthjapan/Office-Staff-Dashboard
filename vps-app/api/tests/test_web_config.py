@@ -43,6 +43,14 @@ def test_csp_matches_spec():
     assert policy["font-src"] == "https://fonts.gstatic.com"
 
 
+def test_googleusercontent_stays_in_frame_src_with_reason():
+    """GAS の /exec を埋め込むのに要るので残す。外さないよう、理由をコメントに書いてある。"""
+    conf = read(WEB / "nginx.conf")
+    assert "https://*.googleusercontent.com" in csp(rendered_nginx())["frame-src"].split()
+    comments = "\n".join(line for line in conf.splitlines() if line.strip().startswith("#"))
+    assert "*.googleusercontent.com は外さない" in comments.replace("https://", "")
+
+
 def test_frame_ancestors_comes_from_env_and_no_x_frame_options():
     conf = read(WEB / "nginx.conf")
     assert "frame-ancestors ${FRAME_ANCESTORS}" in conf
@@ -172,6 +180,15 @@ def test_runbook_uses_git_archive_and_portal_values():
     assert "git pull" not in runbook
     assert "portal.lineworks-local.net" in runbook and "portal-vps" in runbook
     assert "Internal Portal (VPS)" in runbook
+
+
+def test_runbook_explains_session_secret_rotation_and_icon_folders():
+    runbook = read(VPS_DIR / "docs" / "RUNBOOK.md")
+    rotation = runbook.split("## 全員をログアウトさせる（SESSION_SECRET を変える）", 1)[1].split("\n## ", 1)[0]
+    assert "辞めた人" in rotation and "docker compose up -d api" in rotation
+    icons = runbook.split("## アイコンのフォルダ（ICON_FOLDER_IDS）", 1)[1].split("\n## ", 1)[0]
+    assert "tools/list_icon_parents.py" in icons and "ICON_FOLDER_IDS=" in icons
+    assert (VPS_DIR / "tools" / "list_icon_parents.py").exists()
 
 
 def test_gitattributes_keeps_lf_for_vps_files():

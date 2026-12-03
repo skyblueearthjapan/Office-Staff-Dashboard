@@ -61,8 +61,9 @@ def test_link_targets_match_gas(client, login_as):
     assert re.search(r'href="https://daily-report.lineworks-local.net"\s+target="_blank"', html)
     assert re.search(r'href="https://overtime.lineworks-local.net"\s+target="_top"', html)
     assert re.search(r'href="https://zume-n.com"\s+target="_blank"', html)
-    # drive_file_id は api の取り次ぎ
-    assert "background-image: url('/icon/1AbCdEfGhIjKlMnOpQrStUvWxYz012345');" in html
+    # drive_file_id は api の取り次ぎ。背景は style 属性ではなく <img>（シートの値を CSS に入れない）
+    assert '<div class="cardBg"><img src="/icon/1AbCdEfGhIjKlMnOpQrStUvWxYz012345" alt=""></div>' in html
+    assert "background-image" not in html
     assert "drive.google.com/thumbnail" not in html
     # フォールバックのアイコンは label の先頭 2 文字
     assert '<span class="iconFallback">作業</span>' in html
@@ -77,9 +78,12 @@ def test_tabbed_card_has_tab_bar_and_lazy_iframes(client, login_as):
                     ("お弁当予約", "#e53935")]
     for icon in ("flight", "meeting_room", "directions_car", "restaurant_menu"):
         assert f'<span class="material-symbols-outlined" aria-hidden="true">{icon}</span>' in html
-    # iframe は data-src だけ（portal.js が出すタブだけ src を入れる）。親の url の iframe は出さない
+    # 最初のタブの iframe だけ src を付けて描く（JS が無くても出る）。ほかは data-src だけ（押したときに portal.js が入れる）。
+    # 親の url の iframe は出さない
     iframes = re.findall(r"<iframe[^>]*>", html)
-    assert len(iframes) == 4 and all(" src=" not in f and "data-src=" in f for f in iframes)
+    assert len(iframes) == 4 and all("data-src=" in f for f in iframes)
+    assert ' src="https://inout.lineworks-local.net/"' in iframes[0] and " hidden" not in iframes[0]
+    assert all(" src=" not in f and " hidden" in f for f in iframes[1:])
     assert TRIP_URL not in html
     # 別のタブで開くリンクがタブごとにある
     assert html.count(">別のタブで開く</a>") == 4
@@ -117,6 +121,35 @@ def test_values_are_escaped(client, login_as, fake_sheets):
     assert "<img src=x" not in html and "&lt;img src=x onerror=alert(1)&gt;&#34;" in html
 
 
+def test_image_url_with_css_breaking_characters_is_treated_as_no_icon(client, login_as, fake_sheets):
+    row = fake_sheets.raw["APP_MASTER"][1]  # 作業日報管理
+    row[7], row[8] = "image_url", "https://e.com/a.png');background:url('https://evil.example/x"
+    ok = fake_sheets.raw["APP_MASTER"][2]  # 残業・休日出勤申請
+    ok[7], ok[8] = "image_url", "https://example.com/icon.png"
+    login_as(USER)
+    html = client.get("/").text
+    assert "evil.example" not in html
+    classes = dict((label, c.split()) for c, label in cards(html))
+    assert classes["作業日報管理"] == ["small", "no-image"]
+    assert '<span class="iconFallback">作業</span>' in html
+    assert '<div class="cardBg"><img src="https://example.com/icon.png" alt=""></div>' in html
+    assert classes["残業・休日出勤申請"] == ["small"]
+
+
+def test_card_background_css_keeps_gas_look():
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "web" / "static" / "portal.css")
+    if not css.exists():
+        import pytest
+
+        pytest.skip("リポジトリの外（イメージの中）では確かめない")
+    text = css.read_text(encoding="utf-8")
+    rule = re.search(r"\.cardBg > img \{([^}]*)\}", text).group(1)
+    for decl in ("position: absolute;", "inset: 0;", "object-fit: cover;", "object-position: center;"):
+        assert decl in rule
+
+
 def test_api_failure_renders_last_good_content_with_note(client, login_as, fake_sheets, clock):
     login_as(USER)
     first = client.get("/").text
@@ -124,13 +157,16 @@ def test_api_failure_renders_last_good_content_with_note(client, login_as, fake_
     fake_sheets.raw["APP_MASTER"][1][4] = "新しい名前"
     fake_sheets.fail = True
     clock.now += 61
+    # 期限切れの 1 回目は前の内容をすぐ返し、裏で読み直す（ここで失敗する）
+    assert "設定の読み込みに失敗" not in client.get("/").text
     resp = client.get("/")
     assert resp.status_code == 200
     assert "作業日報管理" in resp.text and "新しい名前" not in resp.text
     assert re.search(r"設定の読み込みに失敗（\d{1,2}時\d{1,2}分の内容）", resp.text)
-    # 直ったら新しい内容になり、注意書きは消える
+    # 直ったら（裏の読み直しの次の表示から）新しい内容になり、注意書きは消える
     fake_sheets.fail = False
     clock.now += 61
+    client.get("/")
     resp = client.get("/")
     assert "新しい名前" in resp.text and "設定の読み込みに失敗" not in resp.text
 

@@ -21,6 +21,9 @@ def create_app() -> FastAPI:
     settings = get_settings()  # fail-closed: 必須の値が欠けていればここで止まる
     logging.basicConfig(level=logging.INFO)
     log.info("starting portal api (APP_ENV=%s)", settings.app_env)
+    if not settings.icon_folder_id_list:
+        # production では config が起動を止める。staging だけここに来る
+        log.warning("ICON_FOLDER_IDS が空です。/icon/<id> はフォルダで絞らずに返します（staging だけ許す）")
 
     app = FastAPI(title="portal", docs_url=None, redoc_url=None, openapi_url=None)
 

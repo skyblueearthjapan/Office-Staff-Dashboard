@@ -4,7 +4,7 @@
 - `client` フィクスチャ: TestClient（リダイレクトは追わない）。
 - `login_as(email)`: そのメールでログインした状態のクッキーを client に付ける。
 - `fake_sheets` フィクスチャ: シートの中身（SAMPLE_RAW の写し）。書き換えると次の読み込みに効く。
-  `fake_sheets.fail = True` で読み込みを失敗させる。
+  `fake_sheets.fail = True` で読み込みを失敗させる。期限切れの後の読み直しは、その場で（同じスレッドで）走る。
 """
 from __future__ import annotations
 
@@ -131,7 +131,8 @@ def clock():
 def fake_sheets(monkeypatch, clock):
     """シートの読み込みを偽物にする（本物の API には行かない）。キャッシュはテストごとに空。"""
     fake = FakeSheets()
-    monkeypatch.setattr(sheets, "cache", sheets.PortalCache(fetcher=fake, clock=clock))
+    # 裏の読み直しはその場で走らせる（テストの結果を決まったものにする。本物はスレッド）
+    monkeypatch.setattr(sheets, "cache", sheets.PortalCache(fetcher=fake, clock=clock, spawn=lambda fn: fn()))
     google_delegate._creds_cache.clear()
     return fake
 
