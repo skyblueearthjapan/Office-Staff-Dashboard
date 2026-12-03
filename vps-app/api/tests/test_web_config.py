@@ -182,6 +182,15 @@ def test_runbook_uses_git_archive_and_portal_values():
     assert "Internal Portal (VPS)" in runbook
 
 
+def test_runbook_explains_session_secret_rotation_and_icon_folders():
+    runbook = read(VPS_DIR / "docs" / "RUNBOOK.md")
+    rotation = runbook.split("## 全員をログアウトさせる（SESSION_SECRET を変える）", 1)[1].split("\n## ", 1)[0]
+    assert "辞めた人" in rotation and "docker compose up -d api" in rotation
+    icons = runbook.split("## アイコンのフォルダ（ICON_FOLDER_IDS）", 1)[1].split("\n## ", 1)[0]
+    assert "tools/list_icon_parents.py" in icons and "ICON_FOLDER_IDS=" in icons
+    assert (VPS_DIR / "tools" / "list_icon_parents.py").exists()
+
+
 def test_gitattributes_keeps_lf_for_vps_files():
     attrs = read(VPS_DIR / ".gitattributes")
     for pattern in ("*.sh text eol=lf", "*.conf text eol=lf", "*.py text eol=lf", "Dockerfile text eol=lf"):

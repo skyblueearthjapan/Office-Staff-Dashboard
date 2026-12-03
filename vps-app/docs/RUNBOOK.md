@@ -14,8 +14,10 @@
 
 - DB を持ちません。ログインは署名付き cookie（90 日）、委任の鍵は volume `portal-data` の `/data/delegate.json`（権限 600）です。
 - 設定はスプレッドシート「社内ダッシュボード」の SETTINGS・APP_MASTER・EMBED_TABS を読むだけです（60 秒キャッシュ）。書き込みは 1 つもありません。
+- 60 秒たった後は、前の内容をすぐ出し、裏で 1 本だけ読み直します。利用者がシートの読み込みを待つのは、api を起動して最初に開いたときだけです（API の時間切れは 5 秒）。
 - シートを読めなかったときは、最後に読めた内容で描き、ページの下に「設定の読み込みに失敗（〇時〇分の内容）」を出します。一度も読めていなければ GAS 版と同じエラーページです。
-- アイコン（`icon_source=drive_file_id`）は api が委任の権限で Drive から取り、`/icon/<fileId>` で返します（`/data/icon-cache` に 1 日）。シートの表示する行に載っている ID だけを返します。
+- アイコン（`icon_source=drive_file_id`）は api が委任の権限で Drive から取り、`/icon/<fileId>` で返します（`/data/icon-cache` に 1 日）。返すのは、シートの表示する行に載っていて、`.env` の `ICON_FOLDER_IDS` のフォルダに入っている画像（10MB まで）だけです。返せなかったものは 10 分覚えます。
+- `icon_source=image_url` は `https://` で、引用符・括弧・バックスラッシュ・空白を含まない値だけを使います。ほかはアイコンなし（名前の先頭 2 文字）で描きます。
 
 ## 秘密の置き場
 
@@ -38,6 +40,33 @@
 5. 下の「デプロイ」で起動する。
 6. オーナーに、ログインしてから `https://portal.lineworks-local.net/auth/google-delegate/start` を開いてスプレッドシート・ドライブ（読み取り）を許可してもらう（未ログインで開くと 1 回目はログインだけで終わるので、もう一度同じアドレスを開く）。
 7. 埋め込む側のアプリ（inout・rooms・car・bento）の担当へ、各アプリの `FRAME_ANCESTORS` に `https://portal.lineworks-local.net` を足してもらうよう連絡する（実装仕様 3 章）。
+
+## アイコンのフォルダ（ICON_FOLDER_IDS）
+
+`/icon/<fileId>` は、親のフォルダが `ICON_FOLDER_IDS` にある画像だけを返します。`APP_ENV=production` で空のときは api が起動しません（staging は警告をログに出して、フォルダで絞らずに動きます）。production に変える前に、次の手順で埋めます。
+
+1. api のコンテナで道具を動かします（読むだけです。Sheets の読み取りと Drive の files.get だけを使います）。
+
+   ```sh
+   ssh lineworks-vps-user 'test "$(hostname)" = srv1508169 || exit 9; cd /opt/portal && sg docker -c "docker compose exec -T api python - < tools/list_icon_parents.py"'
+   ```
+
+   api が止まっているときは `exec` の代わりに `docker compose run --rm -T --no-deps api python - < tools/list_icon_parents.py` を使います。
+2. 出力を読みます。アイコンごとの親のフォルダ（ID と名前）、フォルダごとの数、最後に `ICON_FOLDER_IDS=...`（表示中のカードのアイコンの親）の行が出ます。フォルダの名前を見て、アイコンの置き場として正しいことを確かめます（「マイドライブ」の直下のように広すぎるフォルダなら、アイコンを専用のフォルダへ移してから、もう一度動かします）。
+3. オーナーに値を見せてから、`/opt/portal/.env` の `ICON_FOLDER_IDS=` に書き、`sg docker -c "docker compose up -d api"` で api を作り直します。
+4. 画面でアイコンが出ることを確かめます。出ないときは api のログに `icon rejected (outside ICON_FOLDER_IDS ...)` が出ています（覚えるのは 10 分なので、直した後は 10 分待つか api を作り直します）。
+
+アイコンを足すときは、`ICON_FOLDER_IDS` のフォルダに画像を置き、そのファイルの ID を APP_MASTER の `icon_value` に書きます。
+
+## 全員をログアウトさせる（SESSION_SECRET を変える）
+
+ログインは `SESSION_SECRET` で署名した cookie（90 日）です。サーバーにセッションの一覧が無いので、1 人だけを締め出すことはできません。辞めた人がいたときなど、今のログインをすべて無効にしたいときは `SESSION_SECRET` を変えます。
+
+1. 手元で新しい値を作ります: `python -c "import secrets; print(secrets.token_urlsafe(48))"`（32 文字以上）。手元の控え（`.secrets\portal\`）も同じ値に直します。
+2. `/opt/portal/.env` の `SESSION_SECRET=` を書き換え、`sg docker -c "docker compose up -d api"` で api を作り直します（`restart` では `.env` が読み直されません）。
+3. 全員のログインが切れ、次に開いたときに Google のログインからやり直しになります。辞めた人の Google アカウントは、Google Workspace の管理画面で止めておきます（止めないと、もう一度ログインできてしまいます）。
+
+値はチャットやコミットに貼りません。
 
 ## タブ付きの埋め込みカード（EMBED_TABS）
 
