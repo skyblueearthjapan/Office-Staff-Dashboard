@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ dashboardTitle }}</title>
+
+  <!-- Favicon（GAS 版は base64 を直に書いていた。VPS 版は同じ画像を /static/ から配る） -->
+  <link rel="icon" href="/static/icon.jpg" sizes="192x192" type="image/jpeg">
+  <link rel="apple-touch-icon" href="/static/icon.jpg" sizes="180x180">
+
+  <!-- Web App Manifest（GAS 版は JS で作っていた。CSP の script-src 'self' のため api が返す） -->
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+
+  <link rel="stylesheet" href="/static/portal.css">
+  {% if hasTabs %}
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,500,1,0">
+  {% endif %}
+  <script src="/static/portal.js" defer></script>
+</head>
+<body>
+  <div class="wrap">
+
+    <!-- Header -->
+    <header class="header">
+      <div class="headerRow">
+        {% if portalUrl %}
+          <a class="btn" href="{{ portalUrl }}" target="_blank" rel="noopener">
+            <span aria-hidden="true">&#127968;</span> 社内ポータルへ
+          </a>
+        {% else %}
+          <div></div>
+        {% endif %}
+
+        <div class="title">
+          {{ dashboardTitle }}
+          <span class="badge">WebPortal</span>
+        </div>
+      </div>
+      <div class="flow" aria-hidden="true"></div>
+    </header>
+
+    <!-- Main Grid -->
+    <main class="grid" id="grid">
+      {% if hasApps %}
+        {% for a in apps %}
+          {% set i = loop.index0 %}
+          {% if a.openMode == 'embed' and a.tabs %}
+            <!-- Embed card with tabs（VPS 版で足したもの。EMBED_TABS） -->
+            <section class="card embed-card tabbed {{ a.layout }}" aria-label="{{ a.label }}" data-tabs-key="{{ a.key }}">
+              <div class="cardContent">
+                {% if not a.iconUrl %}
+                  <div class="icon" aria-hidden="true">
+                    <span class="iconFallback">{{ a.label[:2] }}</span>
+                  </div>
+                {% else %}
+                  <div class="icon" aria-hidden="true">
+                    <img src="{{ a.iconUrl }}" alt="">
+                  </div>
+                {% endif %}
+                <div class="labelWrap">
+                  <div class="label">{{ a.label }}</div>
+                  {% if a.note %}
+                    <div class="desc">{{ a.note }}</div>
+                  {% endif %}
+                </div>
+              </div>
+              <div class="tabBar" role="tablist" aria-label="{{ a.label }}">
+                {% for t in a.tabs %}
+                  <button type="button" class="tab" role="tab" id="tab-{{ i }}-{{ loop.index0 }}"
+                          aria-controls="panel-{{ i }}-{{ loop.index0 }}"
+                          aria-selected="{{ 'true' if loop.first else 'false' }}"
+                          tabindex="{{ '0' if loop.first else '-1' }}"
+                          data-tab="{{ loop.index0 }}" data-tab-name="{{ t.label }}"
+                          style="--tab-color: {{ t.color }};">
+                    {% if t.icon %}<span class="material-symbols-outlined" aria-hidden="true">{{ t.icon }}</span>{% endif %}
+                    <span>{{ t.label }}</span>
+                  </button>
+                {% endfor %}
+                {% for t in a.tabs %}
+                  <a class="tabOpen" href="{{ t.url }}" target="_blank" rel="noopener"
+                     data-tab="{{ loop.index0 }}"{% if not loop.first %} hidden{% endif %}>別のタブで開く</a>
+                {% endfor %}
+              </div>
+              <div class="embedWrap">
+                {% for t in a.tabs %}
+                  <!-- 最初に出すタブだけ読み込む（src は portal.js が data-src から入れる） -->
+                  <iframe id="panel-{{ i }}-{{ loop.index0 }}" role="tabpanel"
+                          aria-labelledby="tab-{{ i }}-{{ loop.index0 }}"
+                          data-tab="{{ loop.index0 }}" data-src="{{ t.url }}"
+                          sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-top-navigation-by-user-activation"
+                          title="{{ t.label }}"{% if not loop.first %} hidden{% endif %}></iframe>
+                {% endfor %}
+              </div>
+            </section>
+          {% elif a.openMode == 'embed' %}
+            <!-- Embed (iframe) card -->
+            <section class="card embed-card {{ a.layout }}" aria-label="{{ a.label }}">
+              <div class="cardContent">
+                {% if not a.iconUrl %}
+                  <div class="icon" aria-hidden="true">
+                    <span class="iconFallback">{{ a.label[:2] }}</span>
+                  </div>
+                {% else %}
+                  <div class="icon" aria-hidden="true">
+                    <img src="{{ a.iconUrl }}" alt="">
+                  </div>
+                {% endif %}
+                <div class="labelWrap">
+                  <div class="label">{{ a.label }}</div>
+                  {% if a.note %}
+                    <div class="desc">{{ a.note }}</div>
+                  {% endif %}
+                </div>
+              </div>
+              <div class="embedWrap">
+                <iframe src="{{ a.url }}"
+                        sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-top-navigation-by-user-activation"
+                        loading="lazy"
+                        title="{{ a.label }}"></iframe>
+              </div>
+            </section>
+          {% else %}
+            <!-- Normal link card -->
+            <section class="card {{ a.layout }} {{ '' if a.iconUrl else 'no-image' }}" aria-label="{{ a.label }}">
+              <a class="cardLink"
+                 href="{{ a.url }}"
+                 target="{{ '_top' if a.openMode == 'same_tab' else '_blank' }}"
+                 rel="noopener"
+                 title="{{ a.note if a.note else a.label }}"></a>
+
+              {% if a.iconUrl %}
+                <!-- Background image -->
+                <div class="cardBg" style="background-image: url('{{ a.iconUrl }}');"></div>
+              {% endif %}
+
+              <div class="cardContent">
+                {% if not a.iconUrl %}
+                  <!-- Fallback icon when no image -->
+                  <div class="icon" aria-hidden="true">
+                    <span class="iconFallback">{{ a.label[:2] }}</span>
+                  </div>
+                {% endif %}
+
+                <div class="labelWrap">
+                  <div class="label">{{ a.label }}</div>
+                  {% if a.note %}
+                    <div class="desc">{{ a.note }}</div>
+                  {% endif %}
+                </div>
+              </div>
+            </section>
+          {% endif %}
+        {% endfor %}
+      {% else %}
+        <div class="empty">
+          <h2>表示できるアプリがありません</h2>
+          <p>APP_MASTERシートにアプリを追加し、<br>enabled=TRUE かつ status=OK に設定してください。</p>
+        </div>
+      {% endif %}
+    </main>
+
+    <!-- Footer -->
+    <div class="footer">
+      <div>※ ボタンは別タブで開きます（既定）</div>
+      <div>更新：{{ lastUpdated }}</div>
+    </div>
+    {% if staleLabel %}
+    <div class="staleNote" role="status">設定の読み込みに失敗（{{ staleLabel }}の内容）</div>
+    {% endif %}
+
+  </div>
+</body>
+</html>
