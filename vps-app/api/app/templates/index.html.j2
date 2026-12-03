@@ -84,10 +84,10 @@
               </div>
               <div class="embedWrap">
                 {% for t in a.tabs %}
-                  <!-- 最初に出すタブだけ読み込む（src は portal.js が data-src から入れる） -->
+                  <!-- 最初のタブだけ src を付けて描く（JS が無くても出る）。ほかは押したときに portal.js が data-src から入れる -->
                   <iframe id="panel-{{ i }}-{{ loop.index0 }}" role="tabpanel"
                           aria-labelledby="tab-{{ i }}-{{ loop.index0 }}"
-                          data-tab="{{ loop.index0 }}" data-src="{{ t.url }}"
+                          data-tab="{{ loop.index0 }}"{% if loop.first %} src="{{ t.url }}"{% endif %} data-src="{{ t.url }}"
                           sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-top-navigation-by-user-activation"
                           title="{{ t.label }}"{% if not loop.first %} hidden{% endif %}></iframe>
                 {% endfor %}

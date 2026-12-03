@@ -78,9 +78,12 @@ def test_tabbed_card_has_tab_bar_and_lazy_iframes(client, login_as):
                     ("お弁当予約", "#e53935")]
     for icon in ("flight", "meeting_room", "directions_car", "restaurant_menu"):
         assert f'<span class="material-symbols-outlined" aria-hidden="true">{icon}</span>' in html
-    # iframe は data-src だけ（portal.js が出すタブだけ src を入れる）。親の url の iframe は出さない
+    # 最初のタブの iframe だけ src を付けて描く（JS が無くても出る）。ほかは data-src だけ（押したときに portal.js が入れる）。
+    # 親の url の iframe は出さない
     iframes = re.findall(r"<iframe[^>]*>", html)
-    assert len(iframes) == 4 and all(" src=" not in f and "data-src=" in f for f in iframes)
+    assert len(iframes) == 4 and all("data-src=" in f for f in iframes)
+    assert ' src="https://inout.lineworks-local.net/"' in iframes[0] and " hidden" not in iframes[0]
+    assert all(" src=" not in f and " hidden" in f for f in iframes[1:])
     assert TRIP_URL not in html
     # 別のタブで開くリンクがタブごとにある
     assert html.count(">別のタブで開く</a>") == 4
