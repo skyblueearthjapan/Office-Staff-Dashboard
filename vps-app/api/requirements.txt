@@ -1,0 +1,16 @@
+# 実行に使うもの。版は固定する。
+# DB を持たないので sqlalchemy・alembic・psycopg は入れない（セッションは署名付き cookie、委任の鍵は /data のファイル）。
+fastapi==0.123.10
+starlette==0.50.0
+uvicorn[standard]==0.32.1
+pydantic==2.10.3
+pydantic-settings==2.6.1
+pyjwt[crypto]==2.10.1
+cryptography==46.0.7
+itsdangerous==2.2.0
+httpx==0.28.1
+anyio==4.7.0
+jinja2==3.1.6
+google-auth==2.37.0
+requests==2.32.3
+tzdata==2024.2

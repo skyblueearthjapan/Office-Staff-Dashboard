@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{ appTitle }}</title>
+<link rel="stylesheet" href="/static/portal.css">
+</head>
+<body>
+<!-- ほかのサイトの枠の中で、まだログインしていないときのページ。
+     Google のログイン画面は枠の中に出せないため、「ログイン」で画面全体を移してログインしてもらう。 -->
+<div class="wrap">
+  <main class="empty">
+    <h2>ログインしてください</h2>
+    <p>{{ appTitle }}を使うには、会社の Google アカウントでのログインが必要です。<br>「ログイン」を押すと、画面全体がログインの画面に切り替わります。</p>
+    <p><a class="btn" href="{{ loginUrl }}" target="_top">ログイン</a></p>
+  </main>
+</div>
+</body>
+</html>
