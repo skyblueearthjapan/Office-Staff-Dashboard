@@ -124,13 +124,16 @@ def test_api_failure_renders_last_good_content_with_note(client, login_as, fake_
     fake_sheets.raw["APP_MASTER"][1][4] = "新しい名前"
     fake_sheets.fail = True
     clock.now += 61
+    # 期限切れの 1 回目は前の内容をすぐ返し、裏で読み直す（ここで失敗する）
+    assert "設定の読み込みに失敗" not in client.get("/").text
     resp = client.get("/")
     assert resp.status_code == 200
     assert "作業日報管理" in resp.text and "新しい名前" not in resp.text
     assert re.search(r"設定の読み込みに失敗（\d{1,2}時\d{1,2}分の内容）", resp.text)
-    # 直ったら新しい内容になり、注意書きは消える
+    # 直ったら（裏の読み直しの次の表示から）新しい内容になり、注意書きは消える
     fake_sheets.fail = False
     clock.now += 61
+    client.get("/")
     resp = client.get("/")
     assert "新しい名前" in resp.text and "設定の読み込みに失敗" not in resp.text
 
