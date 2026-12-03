@@ -66,7 +66,7 @@ def fetch_sheets(settings: Settings) -> RawSheets:
     wanted = [name for name in RANGES if name in titles]
     result: RawSheets = {name: None for name in RANGES}
     if not wanted:
-        return result
+        return apply_staging_override(settings, result)
     resp = session.get(
         f"{base}/values:batchGet",
         params=[("ranges", _a1(n, RANGES[n])) for n in wanted]
@@ -77,6 +77,14 @@ def fetch_sheets(settings: Settings) -> RawSheets:
         raise RuntimeError(f"values.batchGet: HTTP {resp.status_code}")
     for name, vr in zip(wanted, resp.json().get("valueRanges", [])):
         result[name] = vr.get("values", [])
+    return apply_staging_override(settings, result)
+
+
+def apply_staging_override(settings: Settings, result: RawSheets) -> RawSheets:
+    """ステージングで EMBED_TABS_OVERRIDE があれば、シートの EMBED_TABS の代わりに使う（本番では起動時に断っている）。"""
+    rows = settings.embed_tabs_override_rows
+    if rows is not None and settings.is_staging:
+        result[portal.SHEET_EMBED_TABS] = rows
     return result
 
 

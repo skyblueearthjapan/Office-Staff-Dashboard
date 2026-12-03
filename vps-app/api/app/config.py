@@ -59,6 +59,9 @@ class Settings(BaseSettings):
     # /icon/<id> で返してよい画像を置く Drive のフォルダの ID（カンマ区切り）。
     # 親がこの中にあるファイルだけを返す。本番（production）で空なら起動しない。staging では空でも動く（警告を出す）
     icon_folder_ids: str = ""
+    # ステージングだけで使う、EMBED_TABS の上書き（JSON の 2 次元配列。1 行目が見出し）。
+    # 本番のシートを書き換えずに、新しい URL のタブを試すため。production で値があると起動しない
+    embed_tabs_override: str = ""
 
     @field_validator("public_origin")
     @classmethod
@@ -105,7 +108,24 @@ class Settings(BaseSettings):
                 "ICON_FOLDER_IDS が空です。本番（APP_ENV=production）では、アイコンの画像を置く Drive のフォルダの ID を"
                 "カンマ区切りで書いてください（調べ方は docs/RUNBOOK.md の「アイコンのフォルダ」。tools/list_icon_parents.py）"
             )
+        if self.embed_tabs_override.strip():
+            if self.app_env == "production":
+                raise ValueError("EMBED_TABS_OVERRIDE はステージング専用です。本番（APP_ENV=production）では空にしてください")
+            self.embed_tabs_override_rows  # 形の確認（JSON でなければここで止まる）
         return self
+
+    @property
+    def embed_tabs_override_rows(self) -> list[list] | None:
+        """EMBED_TABS_OVERRIDE を 2 次元配列にして返す。空なら None。"""
+        import json
+
+        text = self.embed_tabs_override.strip()
+        if not text:
+            return None
+        rows = json.loads(text)
+        if not isinstance(rows, list) or not all(isinstance(r, list) for r in rows):
+            raise ValueError("EMBED_TABS_OVERRIDE は JSON の 2 次元配列（1 行目が見出し）にしてください")
+        return rows
 
     @field_validator("icon_folder_ids")
     @classmethod
