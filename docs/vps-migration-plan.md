@@ -1,0 +1,73 @@
+# 社内ポータル（社内ダッシュボード）VPS 移行計画書（下書き・段階 0）
+
+2026-12-03 作成。下調べの結果と、オーナーに決めてもらうことをまとめる。決定が入ったら 9 章に書き足す。
+
+## 1. 結論（案）
+
+- 社内ポータル（GAS の Web アプリ）を VPS へ移し、`https://〇〇.lineworks-local.net` で開けるようにする。
+- 移す理由: ポータルの超特大カード（key `business_trip`）が、別の GAS アプリを iframe で埋め込み、その中のタブで「出張管理ボード／会議室予約／車両予約／お弁当予約」を切り替えている。この 4 つは VPS へ移行中で、移った後は GAS（`*.googleusercontent.com`）の枠の中ではログインの cookie が届かず、今の形で映せなくなる見込み。ポータルも `lineworks-local.net` に置けば同じサイトの中の埋め込みになり、映せる（お弁当の計画書 4-2・決定 #3 と同じ考え）。
+- 作りは今と同じ（カードの並び・大きさ・アイコン・開き方）。自由度を上げる範囲は 9 章で決める。
+
+## 2. 今の作り（確認済み）
+
+| 項目 | 値 |
+|---|---|
+| GAS scriptId | `14cIfzsfoEb2Fn-VfjfsXU4zsiWJglHeLkxCKGhKLVlweVJAytemiMxaY`（`.clasp.json`） |
+| 本番 deploymentId・版 | `AKfycbx2eyJMOYP9o--GPBuhY-pj071IIR6Kqb_0xALwwNzdLQZux0dIAlL3P9EoCucnzXA` @18（ほかに @HEAD） |
+| 持ち主 | `imaizumi@lineworks-local.info`（clasp で確認） |
+| 公開 | 自分として実行・ドメイン内（`appsscript.json`） |
+| データ | スプレッドシート「社内ダッシュボード」`1DdhbJuz-zyS_2pKcM8y6Xf2pHofuzwNDgoW9eWcB0yg`。SETTINGS（A=項目名、B=値）と APP_MASTER（3 行目が見出し、4 行目から） |
+| 画面 | `src/Index.html` 1 枚。カードの大きさ 8 種（small/wide/xwide/tall/full/halffull/big/superbig）、開き方 3 種（new_tab/same_tab/embed） |
+| 書き込み | なし（読むだけのアプリ。メール・PDF・トリガーなし） |
+
+APP_MASTER の表示中の行（2026-12-03 に gviz で読んだ。読むだけ）:
+
+| sort | key | label | url | layout | open_mode |
+|---|---|---|---|---|---|
+| 1 | daily_report | 作業日報管理 | daily-report.lineworks-local.net | small | new_tab |
+| 2 | overtime_request | 残業・休日出勤申請 | overtime.lineworks-local.net | small | same_tab |
+| 3 | leave_request | 休暇届け申請 | leave.lineworks-local.net | small | same_tab |
+| 5 | production_board | DOVE-出図図面管理 | dove.lineworks-local.net | small | same_tab |
+| 6 | ceo_schedule | 社長予定 | GAS `AKfycbxbDym…` | small | same_tab |
+| 7 | business_trip | 出張管理ボード／会議室予約／車両予約／お弁当予約 | GAS `AKfycbxjWGi…` | superbig | **embed** |
+| 13 | chat＆meet | 社内ビデオ電話＿ＬＷＭｅｅｔ＿見せて伝える | GAS `AKfycbwEd57…` | xwide | same_tab |
+| 15 | ズメーン | 図面管理アプリ「ズメーン」 | zume-n.com | xwide | new_tab |
+| 12 | Electrical-Work-Scheduling | 電気工事スケジューラー | GAS `AKfycbyD1YK…` | xwide | same_tab |
+| 13 | Team Task Management | 技術部タスク管理 | GAS `AKfycbwgIMK…` | small | same_tab |
+| 9 | Job Parts Request | 工番購入部品申請 | parts.lineworks-local.net | xwide | same_tab |
+| 10 | Supplies Request App | 貯蔵品購入部品申請 | supplies.lineworks-local.net | small | same_tab |
+| 8 | Stock Viewer | STOCKー在庫管理 | zaiko.lineworks-local.net | halffull | same_tab |
+| 150 | cafetamu | cafe Tamu ＆ cafe みゆき | GAS `AKfycbwShxx…` | full | same_tab |
+| 13 | workreport | デジタル作業書 | work-report.lineworks-local.net | small | same_tab |
+| — | Production-Schedule-Viewer | 生産工程ビューア | psv.lineworks-local.net | small | same_tab |
+
+sort 170〜500 に label 空の行が多数ある（画面には出ない）。status 列は一部の行で空に見えた【要確認：gviz の表示の都合か、実際に空か】。
+
+## 3. 埋め込みの中のタブ（確認済み・一部未調査）
+
+- 超特大カードの url は GAS の Web アプリ `AKfycbxjWGi…`。中に Material アイコンつきのタブが 4 つ（flight 出張管理ボード／meeting_room 会議室予約／directions_car 車両予約／restaurant_menu お弁当予約）。
+- **この入れ物の GAS のソースは、手元のリポジトリで見つかっていない**（`D:\projects` を deploymentId で検索して 0 件、clasp の一覧にもない。スプレッドシートに付いたスクリプトの見込み）。次に探す。
+- 中身の 4 アプリはそれぞれ別のセッションで VPS 移行中:
+
+| タブ | 移行先 URL | リポジトリ | 埋め込みへの備え |
+|---|---|---|---|
+| 出張管理ボード（外出記入板） | `inout.lineworks-local.net` | `D:\projects\office-toolset\-inout-board` | 【要確認】 |
+| 会議室予約 | `rooms.lineworks-local.net` | `D:\projects\office-toolset\calendar_booking_system` | 【要確認】 |
+| 車両予約 | `car.lineworks-local.net` | `D:\projects\car-management-system` | 【要確認】 |
+| お弁当予約 | `bento.lineworks-local.net` | `D:\projects\bento-yoyaku-app` | あり（`FRAME_ANCESTORS`、枠の中で未ログインなら `target="_top"` のログインボタン） |
+
+## 4. 移行先の構成（案）
+
+- 前の移行と同じ VPS `srv1508169`、`/opt/〇〇`、Cloudflare Tunnel、FastAPI＋nginx。ポータルは読むだけなので DB を持たない案も取れる（9 章で決める）。
+- タブの入れ物はポータルの中に作り直す（超特大カードの中に 4 タブ、各タブは VPS 版のアプリを iframe で表示）。
+- 4 アプリの CSP `frame-ancestors` に新しいポータルの URL を足してもらう（各アプリの担当セッションへ連絡）。
+- 公開 URL の名前・ログインの要否・設定の置き場はオーナーに決めてもらう。
+
+## 9. オーナーに決めてもらうこと
+
+| # | 項目 | おすすめ | 決定 |
+|---|---|---|---|
+| 1 | 公開 URL | `portal.lineworks-local.net` | **`portal`**（2026-12-03 オーナー） |
+| 2 | カードとタブの設定の置き場 | 今の APP_MASTER のまま（タブの設定もシートに足す） | **今の表のまま**（2026-12-03 オーナー） |
+| 3 | ログイン | Google ログイン（埋め込むアプリが要るため） | **Google ログインあり**（2026-12-03 オーナー） |
+| 4 | 自由度を上げたいところ | — | **とりあえず今のまま**（2026-12-03 オーナー。後で決める） |
