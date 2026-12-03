@@ -43,6 +43,14 @@ def test_csp_matches_spec():
     assert policy["font-src"] == "https://fonts.gstatic.com"
 
 
+def test_googleusercontent_stays_in_frame_src_with_reason():
+    """GAS の /exec を埋め込むのに要るので残す。外さないよう、理由をコメントに書いてある。"""
+    conf = read(WEB / "nginx.conf")
+    assert "https://*.googleusercontent.com" in csp(rendered_nginx())["frame-src"].split()
+    comments = "\n".join(line for line in conf.splitlines() if line.strip().startswith("#"))
+    assert "*.googleusercontent.com は外さない" in comments.replace("https://", "")
+
+
 def test_frame_ancestors_comes_from_env_and_no_x_frame_options():
     conf = read(WEB / "nginx.conf")
     assert "frame-ancestors ${FRAME_ANCESTORS}" in conf
