@@ -19,6 +19,7 @@ PROD_SHEET_ID = "1DdhbJuz-zyS_2pKcM8y6Xf2pHofuzwNDgoW9eWcB0yg"
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+$")
 _SHEET_ID_RE = re.compile(r"^[A-Za-z0-9_-]{20,200}$")
+_DRIVE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,200}$")
 # frame-ancestors に書いてよい値: 'self' / 'none' / https://ホスト（ポート可・パスなし）
 _FRAME_SOURCE_RE = re.compile(r"^(?:'self'|'none'|https://[A-Za-z0-9.-]+(?::\d+)?)$")
 
@@ -54,6 +55,10 @@ class Settings(BaseSettings):
 
     # この画面を iframe で埋め込んでよい親（CSP の frame-ancestors。web の CSP にも同じ値を使う）
     frame_ancestors: str = "'self'"
+
+    # /icon/<id> で返してよい画像を置く Drive のフォルダの ID（カンマ区切り）。
+    # 親がこの中にあるファイルだけを返す。本番（production）で空なら起動しない。staging では空でも動く（警告を出す）
+    icon_folder_ids: str = ""
 
     @field_validator("public_origin")
     @classmethod
@@ -95,7 +100,25 @@ class Settings(BaseSettings):
             raise ValueError("BOOTSTRAP_ADMINS が空です")
         if not _EMAIL_RE.match(self.delegate_email) or not self.delegate_email.endswith("@" + self.allowed_domain):
             raise ValueError("DELEGATE_EMAIL は社内ドメインのアドレスにしてください")
+        if self.app_env == "production" and not self.icon_folder_id_list:
+            raise ValueError(
+                "ICON_FOLDER_IDS が空です。本番（APP_ENV=production）では、アイコンの画像を置く Drive のフォルダの ID を"
+                "カンマ区切りで書いてください（調べ方は docs/RUNBOOK.md の「アイコンのフォルダ」。tools/list_icon_parents.py）"
+            )
         return self
+
+    @field_validator("icon_folder_ids")
+    @classmethod
+    def _icon_folder_ids(cls, v: str) -> str:
+        ids = [x.strip() for x in re.split(r"[,\s]+", v or "") if x.strip()]
+        for folder_id in ids:
+            if not _DRIVE_ID_RE.match(folder_id):
+                raise ValueError(f"ICON_FOLDER_IDS に Drive のフォルダの ID の形でない値があります: {folder_id}")
+        return ",".join(ids)
+
+    @property
+    def icon_folder_id_list(self) -> frozenset[str]:
+        return frozenset(x for x in self.icon_folder_ids.split(",") if x)
 
     @property
     def bootstrap_admin_list(self) -> list[str]:
