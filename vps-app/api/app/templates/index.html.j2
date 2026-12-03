@@ -130,8 +130,8 @@
                  title="{{ a.note if a.note else a.label }}"></a>
 
               {% if a.iconUrl %}
-                <!-- Background image -->
-                <div class="cardBg" style="background-image: url('{{ a.iconUrl }}');"></div>
+                <!-- Background image（style 属性の url() にシートの値を入れない。portal.css の .cardBg > img で同じ見え方にする） -->
+                <div class="cardBg"><img src="{{ a.iconUrl }}" alt=""></div>
               {% endif %}
 
               <div class="cardContent">

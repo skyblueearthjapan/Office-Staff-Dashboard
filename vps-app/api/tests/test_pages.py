@@ -61,8 +61,9 @@ def test_link_targets_match_gas(client, login_as):
     assert re.search(r'href="https://daily-report.lineworks-local.net"\s+target="_blank"', html)
     assert re.search(r'href="https://overtime.lineworks-local.net"\s+target="_top"', html)
     assert re.search(r'href="https://zume-n.com"\s+target="_blank"', html)
-    # drive_file_id は api の取り次ぎ
-    assert "background-image: url('/icon/1AbCdEfGhIjKlMnOpQrStUvWxYz012345');" in html
+    # drive_file_id は api の取り次ぎ。背景は style 属性ではなく <img>（シートの値を CSS に入れない）
+    assert '<div class="cardBg"><img src="/icon/1AbCdEfGhIjKlMnOpQrStUvWxYz012345" alt=""></div>' in html
+    assert "background-image" not in html
     assert "drive.google.com/thumbnail" not in html
     # フォールバックのアイコンは label の先頭 2 文字
     assert '<span class="iconFallback">作業</span>' in html
@@ -115,6 +116,35 @@ def test_values_are_escaped(client, login_as, fake_sheets):
     login_as(USER)
     html = client.get("/").text
     assert "<img src=x" not in html and "&lt;img src=x onerror=alert(1)&gt;&#34;" in html
+
+
+def test_image_url_with_css_breaking_characters_is_treated_as_no_icon(client, login_as, fake_sheets):
+    row = fake_sheets.raw["APP_MASTER"][1]  # 作業日報管理
+    row[7], row[8] = "image_url", "https://e.com/a.png');background:url('https://evil.example/x"
+    ok = fake_sheets.raw["APP_MASTER"][2]  # 残業・休日出勤申請
+    ok[7], ok[8] = "image_url", "https://example.com/icon.png"
+    login_as(USER)
+    html = client.get("/").text
+    assert "evil.example" not in html
+    classes = dict((label, c.split()) for c, label in cards(html))
+    assert classes["作業日報管理"] == ["small", "no-image"]
+    assert '<span class="iconFallback">作業</span>' in html
+    assert '<div class="cardBg"><img src="https://example.com/icon.png" alt=""></div>' in html
+    assert classes["残業・休日出勤申請"] == ["small"]
+
+
+def test_card_background_css_keeps_gas_look():
+    from pathlib import Path
+
+    css = (Path(__file__).resolve().parents[2] / "web" / "static" / "portal.css")
+    if not css.exists():
+        import pytest
+
+        pytest.skip("リポジトリの外（イメージの中）では確かめない")
+    text = css.read_text(encoding="utf-8")
+    rule = re.search(r"\.cardBg > img \{([^}]*)\}", text).group(1)
+    for decl in ("position: absolute;", "inset: 0;", "object-fit: cover;", "object-position: center;"):
+        assert decl in rule
 
 
 def test_api_failure_renders_last_good_content_with_note(client, login_as, fake_sheets, clock):

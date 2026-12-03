@@ -638,3 +638,17 @@ a {
     padding-top: 10px;
   }
 }
+
+/* ====== カードの背景画像（VPS 版） ======
+ * GAS 版は style 属性の background-image で出していた。VPS 版はシートの値を CSS に入れないよう <img> にし、
+ * .cardBg の background-size: cover・background-position: center と同じ見え方にする（::after のグラデーションは上に重なる）。
+ */
+.cardBg > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}

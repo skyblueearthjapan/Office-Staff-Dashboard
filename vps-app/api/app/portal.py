@@ -40,6 +40,8 @@ TAB_COLUMNS = ("enabled", "parent_key", "sort", "label", "icon", "color", "url",
 DRIVE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,200}$")
 # タブの帯の色（style 属性に入れるので、色の形だけ通す）
 _COLOR_RE = re.compile(r"^(?:#[0-9A-Fa-f]{3,8}|[A-Za-z]{3,20})$")
+# icon_source=image_url の値（https:// で、引用符・括弧・バックスラッシュ・空白・<>・制御文字を含まない）
+_IMAGE_URL_RE = re.compile(r"https://[^\s'\"()\\<>\x00-\x1f\x7f]+")
 # Material Symbols の名前
 _ICON_NAME_RE = re.compile(r"^[a-z0-9_]{1,60}$")
 DEFAULT_TAB_COLOR = "#6FBF8E"
@@ -193,7 +195,8 @@ def build_icon_url(icon_source: str, icon_value: str) -> str:
     if not icon_source or icon_source == "none":
         return ""
     if icon_source == "image_url":
-        return icon_value or ""
+        # https:// だけ。引用符・括弧・バックスラッシュ・空白・制御文字を含むものはアイコンなし（CSS・HTML に混ぜられないように）
+        return icon_value if _IMAGE_URL_RE.fullmatch(icon_value or "") else ""
     if icon_source == "drive_file_id":
         if not icon_value or not DRIVE_ID_RE.match(icon_value):
             return ""
